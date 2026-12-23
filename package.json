@@ -1,0 +1,70 @@
+{
+  "name": "dsh-sidebar-focus-top",
+  "version": "0.1.1",
+  "description": "DeepSeek Harness 客户端插件：把有新回复（绿点／橙点）的会话置顶到侧边栏最上方，读完自动归位。",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "author": "wuling <cjh0808@users.noreply.github.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cjh0808/dsh-sidebar-focus-top.git"
+  },
+  "homepage": "https://github.com/cjh0808/dsh-sidebar-focus-top#readme",
+  "bugs": {
+    "url": "https://github.com/cjh0808/dsh-sidebar-focus-top/issues"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "dshhub": {
+    "schemaVersion": 1,
+    "displayName": "侧边栏最新置顶",
+    "summary": "把有新内容（运行中 / 待你处理 / 未读完成）的会话提到侧边栏最上方，读完自动归位。",
+    "categories": [
+      "interface",
+      "appearance"
+    ],
+    "surfaces": [
+      "web"
+    ]
+  },
+  "engines": {
+    "node": ">=24.0.0",
+    "dsh": "^0.3.0-rc.4"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "client-plugin",
+    "sidebar",
+    "sessions",
+    "unread",
+    "web-ui",
+    "dsh-open-market"
+  ],
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,6 @@
+# dsh-sidebar-focus-top bundle patch: one host row over the Web profile.
+# The row name resolves from the profile's own node_modules where this package
+# was installed.
+- insert:
+    - id: sidebar-focus-top
+      name: dsh-sidebar-focus-top
