@@ -71,10 +71,16 @@ function makeNode(tag) {
     tagName: tag.toUpperCase(),
     dataset: {},
     textContent: "",
+    children: [],
+    hidden: false,
     isConnected: false,
     nextElementSibling: null,
     parentElement: null,
     removed: false,
+    appendChild(child) {
+      this.children.push(child)
+      child.parentElement = this
+    },
     remove() {
       this.removed = true
       this.isConnected = false
@@ -122,6 +128,8 @@ const windowShim = {
 }
 
 const navigatorShim = { language: "zh-CN" }
+
+windowShim.__DSH_BOOT__ = { release: { version: "0.3.0-rc.5" } }
 
 /* ── run the bundle exactly as the client loader would ─────────────────── */
 let registered = null
@@ -266,7 +274,16 @@ const ctx = {
 plugin.apply(ctx)
 
 assert.equal(created.styles.length, 1, "apply must install the stylesheet exactly once")
-assert.equal(created.containers.length, 1, "apply must create exactly one container")
+assert.equal(
+  created.containers.filter((node) => node.dataset.sftRoot === "").length,
+  1,
+  "apply must create exactly one root container",
+)
+assert.equal(
+  created.containers.filter((node) => node.dataset.sftWarn === "").length,
+  1,
+  "apply must create exactly one compatibility banner",
+)
 assert.ok(MutationObserverShim.all.length >= 1, "apply must observe the DOM for list swaps")
 assert.ok(effects.length >= 2, "apply must register its mount and language effects")
 
@@ -645,8 +662,21 @@ function mountAgainstArea(areaHasRows) {
     head: { appendChild: () => {} },
     querySelector: (selector) => (selector === '[data-sidebar-list-area]' ? area : null),
     createElement: (tag) => {
-      const node = { tagName: tag.toUpperCase(), dataset: {}, isConnected: false, nextElementSibling: null, parentElement: null, remove() { this.isConnected = false } }
-      containerBox.node = node
+      const node = {
+        tagName: tag.toUpperCase(),
+        dataset: {},
+        children: [],
+        hidden: false,
+        isConnected: false,
+        nextElementSibling: null,
+        parentElement: null,
+        appendChild(child) {
+          this.children.push(child)
+          child.parentElement = this
+        },
+        remove() { this.isConnected = false },
+      }
+      if (containerBox.node === null) containerBox.node = node
       return node
     },
     body: {},
@@ -673,7 +703,7 @@ function mountAgainstArea(areaHasRows) {
       },
     })
   assert.ok(element !== null, "apply must still render the section element")
-  return containerBox.node
+  return body.inserted?.node ?? containerBox.node
 }
 
 {
@@ -691,7 +721,105 @@ function mountAgainstArea(areaHasRows) {
   assert.equal(container.parentElement, null, "search results (no data-row-key rows) keep the section hidden")
 }
 
+/* ── compatibility self-check against window.__DSH_BOOT__.release.version ─ */
+/**
+ * The host publishes its release version in `__DSH_BOOT__.release.version`.
+ * Every DSH upgrade requires a page reload, so checking at mount is enough;
+ * the banner must stay hidden inside the verified range and show the actual
+ * version plus the required range outside it.
+ */
+function renderCompatibility(version) {
+  windowShim.__DSH_BOOT__ = version === undefined ? undefined : { release: { version } }
+  const local = { styles: [], containers: [] }
+  const doc = {
+    head: { appendChild: () => {} },
+    querySelector: () => null,
+    body: {},
+    createElement: (tag) => {
+      const node = {
+        tagName: tag.toUpperCase(),
+        dataset: {},
+        textContent: "",
+        children: [],
+        hidden: false,
+        isConnected: false,
+        nextElementSibling: null,
+        parentElement: null,
+        appendChild(child) {
+          this.children.push(child)
+          child.parentElement = this
+        },
+        remove() {},
+      }
+      local.containers.push(node)
+      return node
+    },
+  }
+  let row = null
+  windowShim.__ModuleLoader__.load = (candidate) => { row = candidate }
+  run.call(windowShim, windowShim, doc, navigatorShim)
+  row
+    .factory((name) => {
+      if (name === "react") return React
+      if (name === "react-dom/client") return { createRoot: () => ({ render: () => {}, unmount: () => {} }) }
+      if (name === "@deepseek-ai/dsh-client-ui-primitives") return primitives
+      throw new Error(`unexpected require: ${name}`)
+    })
+    .apply({ get: () => undefined, effect(fn) { return fn() } })
+  const banner = local.containers.find((node) => node.dataset.sftWarn === "")
+  assert.ok(banner !== undefined, "apply must create the compatibility banner")
+  return banner
+}
+
+{
+  const banner = renderCompatibility("0.3.0-rc.5")
+  assert.equal(banner.hidden, true, "a supported DSH version stays completely silent")
+}
+
+{
+  const banner = renderCompatibility("0.3.9")
+  assert.equal(banner.hidden, true, "a later 0.3.x release stays silent")
+}
+
+{
+  const banner = renderCompatibility("0.3.0-rc.4")
+  assert.equal(banner.hidden, true, "the lower bound itself is supported")
+}
+
+{
+  const banner = renderCompatibility("0.4.0")
+  assert.equal(banner.hidden, false, "an out-of-range DSH version shows the warning")
+  const text = banner.children.map((child) => child.textContent).join(" ")
+  assert.match(text, /0\.4\.0/, "the warning names the actual DSH version")
+  assert.match(text, /\^0\.3\.0-rc\.4/, "the warning names the verified range")
+}
+
+{
+  const banner = renderCompatibility("0.4.0-rc.1")
+  assert.equal(banner.hidden, false, "a prerelease of the next minor is outside ^0.3.0-rc.4")
+}
+
+{
+  const banner = renderCompatibility("0.3.0-rc.3")
+  assert.equal(banner.hidden, false, "a version below the lower bound is outside the verified range")
+}
+
+{
+  const banner = renderCompatibility(undefined)
+  assert.equal(banner.hidden, true, "a host without a release label does not raise a false warning")
+}
+
+{
+  const manifest = JSON.parse(readFileSync(join(HERE, "..", "package.json"), "utf8"))
+  assert.equal(
+    manifest.engines.dsh,
+    ">=0.3.0-rc.4",
+    "engines.dsh is wide enough for the warning to load on a future major/minor",
+  )
+}
+
 console.log("smoke: bundle registers, exports apply/inject, mounts once")
 console.log(`smoke: effects=${effects.length} observers=${MutationObserverShim.all.length} styles=${created.styles.length}`)
 console.log(`smoke: rendered rows = ${renderedIds.join(", ")}`)
+console.log("smoke: compatibility self-check OK")
 console.log("smoke: OK")
